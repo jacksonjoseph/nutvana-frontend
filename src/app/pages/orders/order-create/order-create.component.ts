@@ -248,8 +248,9 @@ import { SalesPerson, SalesPersonInventory } from '../../../models/sales-person.
               </div>
 
               @if (item.productId && item.productName) {
-                <div class="selected-product">
+                <div class="selected-product" style="display: flex; align-items: center; justify-content: space-between;">
                   <span class="product-name">{{ item.productName }}</span>
+                  <button type="button" (click)="clearSelectedProduct(i)" style="background: none; border: none; cursor: pointer; color: var(--danger); font-weight: bold; padding: 0 0.5rem;" title="Change Product">✕</button>
                 </div>
               } @else {
                 <div class="search-container">
@@ -260,7 +261,7 @@ import { SalesPerson, SalesPersonInventory } from '../../../models/sales-person.
                   <input
                     class="search-input"
                     type="text"
-                    placeholder="Search products..."
+                    placeholder="Type product name or search..."
                     [ngModel]="productSearchTerms()[i] || ''"
                     (ngModelChange)="onProductSearch($event, i)"
                     [name]="'productSearch_' + i"
@@ -299,7 +300,7 @@ import { SalesPerson, SalesPersonInventory } from '../../../models/sales-person.
                     (ngModelChange)="calculateTotal()"
                     (wheel)="preventScroll($event)"
                   />
-                  @if (isSalesPersonLinked() && item.productId) {
+                  @if (!isDirectSale() && isSalesPersonLinked() && item.productId) {
                     <span class="stock-info" [class.insufficient]="item.quantity > getSalesPersonStock(item.productId)" style="font-size: 0.75rem; margin-top: 0.25rem; display: block;">
                       @if (item.quantity > getSalesPersonStock(item.productId)) {
                         Insufficient stock (Only {{ getSalesPersonStock(item.productId) }} available)
@@ -1143,6 +1144,14 @@ export class OrderCreateComponent implements OnInit {
     this.productSearchTerms.set(terms);
     this.activeProductSearchIndex.set(index);
 
+    const items = [...this.orderItems()];
+    items[index] = {
+      ...items[index],
+      productId: 0,
+      productName: term
+    };
+    this.orderItems.set(items);
+
     if (term.length < 1) {
       this.productResults.set([]);
       return;
@@ -1152,6 +1161,20 @@ export class OrderCreateComponent implements OnInit {
       next: (results) => this.productResults.set(results),
       error: () => this.productResults.set([])
     });
+  }
+
+  clearSelectedProduct(index: number) {
+    const items = [...this.orderItems()];
+    const currentName = items[index].productName || '';
+    items[index] = {
+      ...items[index],
+      productId: 0,
+      productName: currentName
+    };
+    this.orderItems.set(items);
+    const terms = [...this.productSearchTerms()];
+    terms[index] = currentName;
+    this.productSearchTerms.set(terms);
   }
 
   selectProduct(product: Product, index: number) {
@@ -1197,11 +1220,14 @@ export class OrderCreateComponent implements OnInit {
 
   isValid(): boolean {
     const hasItems = this.orderItems().length > 0 &&
-      this.orderItems().every(item => item.productId > 0 && item.quantity > 0 && item.unitPrice > 0);
+      this.orderItems().every(item => {
+        const hasProduct = (item.productId && item.productId > 0) || (item.productName && item.productName.trim().length > 0);
+        return hasProduct && item.quantity > 0 && item.unitPrice >= 0;
+      });
     if (!hasItems) return false;
 
     // Check for duplicate products
-    const productIds = this.orderItems().map(item => item.productId).filter(id => id > 0);
+    const productIds = this.orderItems().map(item => item.productId).filter((id): id is number => typeof id === 'number' && id > 0);
     const hasDuplicates = productIds.some((id, index) => productIds.indexOf(id) !== index);
     if (hasDuplicates) return false;
 
@@ -1213,6 +1239,7 @@ export class OrderCreateComponent implements OnInit {
 
     if (this.isSalesPersonLinked()) {
       return this.orderItems().every(item => {
+        if (!item.productId) return true;
         const available = this.getSalesPersonStock(item.productId);
         return item.quantity <= available;
       });
@@ -1249,7 +1276,8 @@ export class OrderCreateComponent implements OnInit {
       discount: this.discount || 0,
       orderDate: formattedDate,
       items: this.orderItems().map(item => ({
-        productId: item.productId,
+        productId: item.productId && item.productId > 0 ? item.productId : undefined,
+        productName: item.productName || undefined,
         quantity: item.quantity,
         unitPrice: item.unitPrice
       }))
