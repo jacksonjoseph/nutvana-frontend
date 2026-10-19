@@ -1062,11 +1062,6 @@ export class OrderEditComponent implements OnInit {
     };
     this.orderItems.set(items);
 
-    if (term.length < 1) {
-      this.productResults.set([]);
-      return;
-    }
-
     this.productService.search(term).subscribe({
       next: (results) => this.productResults.set(results),
       error: () => this.productResults.set([])
@@ -1107,6 +1102,12 @@ export class OrderEditComponent implements OnInit {
       quantity: 1,
       unitPrice: 0
     }]);
+    const newIndex = this.orderItems().length - 1;
+    this.activeProductSearchIndex.set(newIndex);
+    this.productService.search('').subscribe({
+      next: (results) => this.productResults.set(results),
+      error: () => this.productResults.set([])
+    });
   }
 
   removeItem(index: number) {
