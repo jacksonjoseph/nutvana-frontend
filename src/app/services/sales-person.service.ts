@@ -44,8 +44,12 @@ export class SalesPersonService {
     return this.http.post<void>(`${this.baseUrl}/${salesPersonId}/customers`, customerIds);
   }
 
-  getInventory(salesPersonId: number): Observable<SalesPersonInventory[]> {
-    return this.http.get<SalesPersonInventory[]>(`${this.baseUrl}/${salesPersonId}/inventory`);
+  getInventory(salesPersonId: number, asOf?: string): Observable<SalesPersonInventory[]> {
+    const params: Record<string, string> = {};
+    if (asOf) {
+      params['asOf'] = asOf;
+    }
+    return this.http.get<SalesPersonInventory[]>(`${this.baseUrl}/${salesPersonId}/inventory`, { params });
   }
 
   allocateStock(salesPersonId: number, productId: number, quantity: number): Observable<void> {
