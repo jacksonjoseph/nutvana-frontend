@@ -1074,11 +1074,13 @@ export class OrderCreateComponent implements OnInit {
     }
   }
 
-  processBillFile(file: File) {
+  async processBillFile(file: File) {
     this.parsingBill.set(true);
     this.parseError.set('');
 
-    this.orderService.parseBill(file).subscribe({
+    const uploadFile = await this.compressImageIfNeeded(file);
+
+    this.orderService.parseBill(uploadFile).subscribe({
       next: (result) => {
         this.parsingBill.set(false);
         this.populateParsedBill(result);
@@ -1104,6 +1106,52 @@ export class OrderCreateComponent implements OnInit {
         this.parseError.set(errorMsg);
       }
     });
+  }
+
+  private async compressImageIfNeeded(file: File): Promise<File> {
+    if (!file.type.startsWith('image/') || file.size <= 900_000) {
+      return file;
+    }
+
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(file);
+      });
+
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const image = new Image();
+        image.onload = () => resolve(image);
+        image.onerror = (err) => reject(err);
+        image.src = dataUrl;
+      });
+
+      const maxDim = 1600;
+      const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+      const targetWidth = Math.max(1, Math.round(img.width * scale));
+      const targetHeight = Math.max(1, Math.round(img.height * scale));
+
+      const canvas = document.createElement('canvas');
+      canvas.width = targetWidth;
+      canvas.height = targetHeight;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return file;
+
+      ctx.drawImage(img, 0, 0, targetWidth, targetHeight);
+      const blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob(resolve, 'image/jpeg', 0.85)
+      );
+      if (!blob || blob.size >= file.size) {
+        return file;
+      }
+
+      const jpgName = file.name.replace(/\.[^.]+$/, '') + '.jpg';
+      return new File([blob], jpgName, { type: 'image/jpeg' });
+    } catch {
+      return file;
+    }
   }
 
   populateParsedBill(result: BillParseResult) {
