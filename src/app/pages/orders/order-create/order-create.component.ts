@@ -1160,23 +1160,19 @@ export class OrderCreateComponent implements OnInit {
       return;
     }
 
-    const items: OrderItem[] = result.items.map(parsedItem => {
-      const hasMatch = !!parsedItem.matchedProduct;
-      return {
-        productId: hasMatch ? parsedItem.matchedProduct!.id : 0,
-        productName: hasMatch ? parsedItem.matchedProduct!.name : undefined,
-        quantity: parsedItem.quantity || 1,
-        unitPrice: hasMatch ? parsedItem.matchedProduct!.maxSalePrice : (parsedItem.unitPrice || 0)
-      };
-    });
+    const items: OrderItem[] = result.items.map(parsedItem => ({
+      productId: 0,
+      productName: parsedItem.extractedName || '',
+      quantity: parsedItem.quantity || 1,
+      unitPrice: parsedItem.unitPrice || 0
+    }));
 
     this.orderItems.set(items);
     this.discount = result.discount || 0;
     this.amountCollected = result.amountCollected || 0;
     this.calculateTotal();
 
-    // Set product search term state to extractedName if not matched
-    const searchTerms = result.items.map(parsedItem => parsedItem.matchedProduct ? '' : (parsedItem.extractedName || ''));
+    const searchTerms = result.items.map(parsedItem => parsedItem.extractedName || '');
     this.productSearchTerms.set(searchTerms);
     this.activeProductSearchIndex.set(-1);
   }
