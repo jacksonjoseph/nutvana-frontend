@@ -1086,10 +1086,17 @@ export class OrderCreateComponent implements OnInit {
       error: (err) => {
         this.parsingBill.set(false);
         console.error('Failed to parse bill:', err);
-        let errorMsg = 'Failed to parse the bill. Please make sure the Gemini API key is configured correctly in application.properties.';
+        let errorMsg = err?.status === 503
+          ? 'AI bill parser is temporarily busy due to high demand. Please try again in a moment.'
+          : 'Failed to parse the bill. Please try again or enter items manually.';
         if (err && err.error) {
-          if (typeof err.error === 'string') {
-            errorMsg = err.error;
+          if (typeof err.error === 'string' && err.error.trim().length > 0) {
+            try {
+              const parsed = JSON.parse(err.error);
+              errorMsg = parsed.message || err.error;
+            } catch {
+              errorMsg = err.error;
+            }
           } else if (err.error.message) {
             errorMsg = err.error.message;
           }
