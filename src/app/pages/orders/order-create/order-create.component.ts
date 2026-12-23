@@ -2,6 +2,7 @@ import { Component, inject, signal, OnInit } from '@angular/core';
 import { Router, ActivatedRoute } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { CurrencyPipe } from '@angular/common';
+import { firstValueFrom } from 'rxjs';
 import { OrderService } from '../../../services/order.service';
 import { CustomerService } from '../../../services/customer.service';
 import { ProductService } from '../../../services/product.service';
@@ -49,6 +50,7 @@ import { SalesPerson, SalesPersonInventory } from '../../../models/sales-person.
               #fileInput 
               type="file" 
               accept="image/*,application/pdf" 
+              multiple
               style="display: none;" 
               (change)="onFileSelected($event)" 
             />
@@ -67,8 +69,14 @@ import { SalesPerson, SalesPersonInventory } from '../../../models/sales-person.
                   <line x1="12" y1="18" x2="12" y2="12"/>
                   <line x1="9" y1="15" x2="15" y2="15"/>
                 </svg>
-                <p class="upload-text">Drag & drop your bill, or <span style="color: var(--accent); font-weight: 600; text-decoration: underline;">browse</span></p>
-                <p class="upload-subtext">Supports PNG, JPG, WEBP, and PDF</p>
+                <p class="upload-text">
+                  @if (orderItems().length > 0) {
+                    Upload another bill to <span style="color: var(--accent); font-weight: 600; text-decoration: underline;">append items</span>
+                  } @else {
+                    Drag & drop your bill, or <span style="color: var(--accent); font-weight: 600; text-decoration: underline;">browse</span>
+                  }
+                </p>
+                <p class="upload-subtext">Supports PNG, JPG, WEBP, and PDF (single or multiple)</p>
               </div>
             }
           </div>
@@ -233,6 +241,15 @@ import { SalesPerson, SalesPersonInventory } from '../../../models/sales-person.
               </svg>
               Items ({{ orderItems().length }})
             </h2>
+            @if (orderItems().length > 0) {
+              <button
+                type="button"
+                (click)="clearAllItems()"
+                style="background: none; border: none; color: var(--danger); font-size: 0.8rem; font-weight: 600; cursor: pointer; padding: 0.25rem 0.5rem; margin-bottom: 1rem;"
+              >
+                Clear All
+              </button>
+            }
           </div>
 
           @for (item of orderItems(); track $index; let i = $index) {
@@ -1063,49 +1080,50 @@ export class OrderCreateComponent implements OnInit {
     
     const files = event.dataTransfer?.files;
     if (files && files.length > 0) {
-      this.processBillFile(files[0]);
+      this.processBillFiles(Array.from(files));
     }
   }
 
   onFileSelected(event: Event) {
     const input = event.target as HTMLInputElement;
     if (input.files && input.files.length > 0) {
-      this.processBillFile(input.files[0]);
+      const files = Array.from(input.files);
+      input.value = '';
+      this.processBillFiles(files);
     }
   }
 
-  async processBillFile(file: File) {
+  async processBillFiles(files: File[]) {
     this.parsingBill.set(true);
     this.parseError.set('');
 
-    const uploadFile = await this.compressImageIfNeeded(file);
-
-    this.orderService.parseBill(uploadFile).subscribe({
-      next: (result) => {
-        this.parsingBill.set(false);
+    try {
+      for (const file of files) {
+        const uploadFile = await this.compressImageIfNeeded(file);
+        const result = await firstValueFrom(this.orderService.parseBill(uploadFile));
         this.populateParsedBill(result);
-      },
-      error: (err) => {
-        this.parsingBill.set(false);
-        console.error('Failed to parse bill:', err);
-        let errorMsg = err?.status === 503
-          ? 'AI bill parser is temporarily busy due to high demand. Please try again in a moment.'
-          : 'Failed to parse the bill. Please try again or enter items manually.';
-        if (err && err.error) {
-          if (typeof err.error === 'string' && err.error.trim().length > 0) {
-            try {
-              const parsed = JSON.parse(err.error);
-              errorMsg = parsed.message || err.error;
-            } catch {
-              errorMsg = err.error;
-            }
-          } else if (err.error.message) {
-            errorMsg = err.error.message;
-          }
-        }
-        this.parseError.set(errorMsg);
       }
-    });
+    } catch (err: any) {
+      console.error('Failed to parse bill:', err);
+      let errorMsg = err?.status === 503
+        ? 'AI bill parser is temporarily busy due to high demand. Please try again in a moment.'
+        : 'Failed to parse the bill. Please try again or enter items manually.';
+      if (err && err.error) {
+        if (typeof err.error === 'string' && err.error.trim().length > 0) {
+          try {
+            const parsed = JSON.parse(err.error);
+            errorMsg = parsed.message || err.error;
+          } catch {
+            errorMsg = err.error;
+          }
+        } else if (err.error.message) {
+          errorMsg = err.error.message;
+        }
+      }
+      this.parseError.set(errorMsg);
+    } finally {
+      this.parsingBill.set(false);
+    }
   }
 
   private async compressImageIfNeeded(file: File): Promise<File> {
@@ -1160,21 +1178,43 @@ export class OrderCreateComponent implements OnInit {
       return;
     }
 
-    const items: OrderItem[] = result.items.map(parsedItem => ({
+    const newItems: OrderItem[] = result.items.map(parsedItem => ({
       productId: 0,
       productName: parsedItem.extractedName || '',
       quantity: parsedItem.quantity || 1,
       unitPrice: parsedItem.unitPrice || 0
     }));
 
-    this.orderItems.set(items);
-    this.discount = result.discount || 0;
-    this.amountCollected = result.amountCollected || 0;
-    this.calculateTotal();
+    const existingItems = this.orderItems();
+    const hadExistingItems = existingItems.length > 0;
+    const existingTerms = existingItems.map((item, idx) =>
+      this.productSearchTerms()[idx] ?? item.productName ?? ''
+    );
+    const newSearchTerms = result.items.map(parsedItem => parsedItem.extractedName || '');
 
-    const searchTerms = result.items.map(parsedItem => parsedItem.extractedName || '');
-    this.productSearchTerms.set(searchTerms);
+    this.orderItems.set([...existingItems, ...newItems]);
+    this.productSearchTerms.set([...existingTerms, ...newSearchTerms]);
     this.activeProductSearchIndex.set(-1);
+
+    if (hadExistingItems) {
+      this.discount = (this.discount || 0) + (result.discount || 0);
+      this.amountCollected = (this.amountCollected || 0) + (result.amountCollected || 0);
+    } else {
+      this.discount = result.discount || 0;
+      this.amountCollected = result.amountCollected || 0;
+    }
+    this.calculateTotal();
+  }
+
+  clearAllItems() {
+    this.orderItems.set([]);
+    this.productSearchTerms.set([]);
+    this.activeProductSearchIndex.set(-1);
+    this.productResults.set([]);
+    this.discount = 0;
+    this.amountCollected = 0;
+    this.parseError.set('');
+    this.calculateTotal();
   }
 
   removeCustomer() {
@@ -1243,6 +1283,7 @@ export class OrderCreateComponent implements OnInit {
       quantity: 1,
       unitPrice: 0
     }]);
+    this.productSearchTerms.update(terms => [...terms, '']);
     const newIndex = this.orderItems().length - 1;
     this.activeProductSearchIndex.set(newIndex);
     this.productService.search('').subscribe({
@@ -1253,6 +1294,10 @@ export class OrderCreateComponent implements OnInit {
 
   removeItem(index: number) {
     this.orderItems.update(items => items.filter((_, i) => i !== index));
+    this.productSearchTerms.update(terms => terms.filter((_, i) => i !== index));
+    if (this.activeProductSearchIndex() === index) {
+      this.activeProductSearchIndex.set(-1);
+    }
     this.calculateTotal();
   }
 
