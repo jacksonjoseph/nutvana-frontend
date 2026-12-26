@@ -339,10 +339,32 @@ import { SalesPerson, SalesPersonInventory } from '../../../models/sales-person.
                     (wheel)="preventScroll($event)"
                   />
                 </div>
+                <div class="form-group">
+                  <label class="form-label">Unit Cost</label>
+                  <input
+                    class="form-input"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    placeholder="Optional"
+                    [(ngModel)]="item.unitCost"
+                    [name]="'cost_' + i"
+                    (ngModelChange)="calculateTotal()"
+                    (wheel)="preventScroll($event)"
+                  />
+                </div>
               </div>
 
               <div class="item-subtotal">
                 Subtotal: {{ (item.quantity * item.unitPrice) | currency:'INR':'₹':'1.2-2' }}
+                @if (hasNumber(item.unitCost)) {
+                  <span style="margin-left: 0.75rem; color: var(--text-secondary); font-weight: 500;">
+                    Cost: {{ (item.quantity * (item.unitCost || 0)) | currency:'INR':'₹':'1.2-2' }} ·
+                    <span [style.color]="(item.quantity * (item.unitPrice - (item.unitCost || 0))) >= 0 ? '#22c55e' : 'var(--danger)'" style="font-weight: 700;">
+                      Profit: {{ (item.quantity * (item.unitPrice - (item.unitCost || 0))) | currency:'INR':'₹':'1.2-2' }}
+                    </span>
+                  </span>
+                }
               </div>
             </div>
           }
@@ -399,6 +421,37 @@ import { SalesPerson, SalesPersonInventory } from '../../../models/sales-person.
                 required
                 (wheel)="preventScroll($event)"
               />
+            </div>
+            @if (hasItemCosts()) {
+              <div class="summary-row">
+                <span>Order Cost (from items)</span>
+                <span class="summary-value">{{ getEffectiveCost() | currency:'INR':'₹':'1.2-2' }}</span>
+              </div>
+            } @else {
+              <div class="summary-row highlight">
+                <label class="form-label" style="margin:0" for="orderCost">Order Cost</label>
+                <input
+                  id="orderCost"
+                  class="amount-input"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  placeholder="Optional"
+                  [(ngModel)]="manualCostAmount"
+                  name="orderCost"
+                  (wheel)="preventScroll($event)"
+                />
+              </div>
+            }
+            <div class="summary-row">
+              <span>Estimated Profit</span>
+              @if (getEstimatedProfit() !== null) {
+                <span class="summary-value" [style.color]="(getEstimatedProfit() ?? 0) >= 0 ? '#22c55e' : 'var(--danger)'">
+                  {{ getEstimatedProfit() | currency:'INR':'₹':'1.2-2' }}
+                </span>
+              } @else {
+                <span class="summary-value" style="color: var(--text-secondary);">—</span>
+              }
             </div>
           </div>
         </div>
@@ -702,6 +755,7 @@ import { SalesPerson, SalesPersonInventory } from '../../../models/sales-person.
       display: flex;
       gap: 0.75rem;
       margin-top: 0.75rem;
+      flex-wrap: wrap;
     }
 
     .item-subtotal {
@@ -956,6 +1010,7 @@ export class OrderCreateComponent implements OnInit {
   orderItems = signal<OrderItem[]>([]);
   amountCollected = 0;
   discount = 0;
+  manualCostAmount: number | null = null;
   calculatedTotal = signal(0);
   orderDateInput = '';
 
@@ -1213,6 +1268,7 @@ export class OrderCreateComponent implements OnInit {
     this.productResults.set([]);
     this.discount = 0;
     this.amountCollected = 0;
+    this.manualCostAmount = null;
     this.parseError.set('');
     this.calculateTotal();
   }
@@ -1306,6 +1362,33 @@ export class OrderCreateComponent implements OnInit {
     this.calculatedTotal.set(total);
   }
 
+  hasNumber(val: number | null | undefined): boolean {
+    return val !== undefined && val !== null && String(val) !== '' && !Number.isNaN(Number(val));
+  }
+
+  hasItemCosts(): boolean {
+    return this.orderItems().some(item => this.hasNumber(item.unitCost));
+  }
+
+  getEffectiveCost(): number | null {
+    if (this.hasItemCosts()) {
+      return this.orderItems().reduce(
+        (sum, item) => sum + (this.hasNumber(item.unitCost) ? item.quantity * Number(item.unitCost) : 0),
+        0
+      );
+    }
+    if (this.hasNumber(this.manualCostAmount)) {
+      return Number(this.manualCostAmount);
+    }
+    return null;
+  }
+
+  getEstimatedProfit(): number | null {
+    const cost = this.getEffectiveCost();
+    if (cost === null) return null;
+    return this.calculatedTotal() - (this.discount || 0) - cost;
+  }
+
   getSalesPersonStock(productId: number): number {
     return this.salesPersonStockMap().get(productId) ?? 0;
   }
@@ -1371,12 +1454,16 @@ export class OrderCreateComponent implements OnInit {
       salesPersonId: this.selectedSalesPersonId() || undefined,
       amountCollected: this.amountCollected,
       discount: this.discount || 0,
+      costAmount: !this.hasItemCosts() && this.hasNumber(this.manualCostAmount)
+        ? Number(this.manualCostAmount)
+        : undefined,
       orderDate: formattedDate,
       items: this.orderItems().map(item => ({
         productId: item.productId && item.productId > 0 ? item.productId : undefined,
         productName: item.productName || undefined,
         quantity: item.quantity,
-        unitPrice: item.unitPrice
+        unitPrice: item.unitPrice,
+        unitCost: this.hasNumber(item.unitCost) ? Number(item.unitCost) : undefined
       }))
     };
 

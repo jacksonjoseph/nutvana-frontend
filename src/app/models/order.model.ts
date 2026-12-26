@@ -4,6 +4,8 @@ export interface OrderItem {
   productName?: string;
   quantity: number;
   unitPrice: number;
+  unitCost?: number;
+  totalCost?: number;
 }
 
 import { OrderPayment } from './order-payment.model';
@@ -18,6 +20,8 @@ export interface Order {
   amountCollected: number;
   amountBalance?: number;
   discount?: number;
+  costAmount?: number;
+  profit?: number;
   items: OrderItem[];
   orderDate?: string;
   totalAmount?: number;

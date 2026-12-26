@@ -266,6 +266,22 @@ import { CurrencyPipe, DatePipe } from '@angular/common';
             </svg>
           </div>
         </div>
+
+        <!-- Total Profit Card -->
+        <div class="kpi-card" style="background: var(--surface-card); border: 1.5px solid var(--surface-border); border-radius: 0.85rem; padding: 1rem 1.25rem; display: flex; align-items: center; justify-content: space-between; transition: all 0.2s; cursor: default;">
+          <div>
+            <div class="kpi-label" style="font-size: 0.72rem; font-weight: 700; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.05em;">Total Profit</div>
+            <div class="kpi-value" [style.color]="summaryData().totalProfit >= 0 ? '#22c55e' : 'var(--danger)'" style="font-size: 1.5rem; font-weight: 800; margin-top: 0.25rem;">
+              {{ summaryData().totalProfit | currency:'INR':'₹':'1.0-0' }}
+            </div>
+          </div>
+          <div class="kpi-icon-wrapper" style="width: 40px; height: 40px; border-radius: 50%; background: rgba(34, 197, 94, 0.1); color: #22c55e; display: flex; align-items: center; justify-content: center;">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/>
+              <polyline points="17 6 23 6 23 12"/>
+            </svg>
+          </div>
+        </div>
       </div>
 
       @if (loading() && orders().length === 0) {
@@ -333,6 +349,14 @@ import { CurrencyPipe, DatePipe } from '@angular/common';
                     {{ (order.amountBalance ?? 0) | currency:'INR':'₹':'1.0-0' }}
                   </span>
                 </div>
+                @if (order.profit !== undefined && order.profit !== null) {
+                  <div class="amount-col">
+                    <span class="amount-lbl">PROFIT</span>
+                    <span class="amount-val" [class.collected]="order.profit >= 0" [class.balance-due]="order.profit < 0">
+                      {{ order.profit | currency:'INR':'₹':'1.0-0' }}
+                    </span>
+                  </div>
+                }
               </div>
             </div>
           }
@@ -781,7 +805,7 @@ export class OrderListComponent implements OnInit, OnDestroy {
   loading = signal(true);
   paymentDueFilter = signal(false);
   directSaleFilter = signal(false);
-  summaryData = signal<{ totalCountSold: number, totalCollected: number, totalBalance: number }>({ totalCountSold: 0, totalCollected: 0, totalBalance: 0 });
+  summaryData = signal<{ totalCountSold: number, totalCollected: number, totalBalance: number, totalProfit: number }>({ totalCountSold: 0, totalCollected: 0, totalBalance: 0, totalProfit: 0 });
   paymentsSummaryData = signal<{ totalCollected: number }>({ totalCollected: 0 });
   paymentTypeFilter = signal<string>('');
 
@@ -870,11 +894,12 @@ export class OrderListComponent implements OnInit, OnDestroy {
         this.summaryData.set({
           totalCountSold: data.totalCountSold || 0,
           totalCollected: data.totalCollected || 0,
-          totalBalance: data.totalBalance || 0
+          totalBalance: data.totalBalance || 0,
+          totalProfit: data.totalProfit || 0
         });
       },
       error: () => {
-        this.summaryData.set({ totalCountSold: 0, totalCollected: 0, totalBalance: 0 });
+        this.summaryData.set({ totalCountSold: 0, totalCollected: 0, totalBalance: 0, totalProfit: 0 });
       }
     });
   }

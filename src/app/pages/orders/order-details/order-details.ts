@@ -128,7 +128,14 @@ import { OrderPayment } from '../../../models/order-payment.model';
                 @for (item of orderItems(); track $index) {
                   <div class="view-item">
                     <div class="view-item-main">
-                      <span class="view-item-name">{{ item.productName || 'Unknown Product' }}</span>
+                      <div>
+                        <span class="view-item-name">{{ item.productName || 'Unknown Product' }}</span>
+                        @if (item.unitCost !== undefined && item.unitCost !== null) {
+                          <div style="font-size: 0.72rem; color: var(--text-secondary); margin-top: 0.15rem;">
+                            Cost: {{ (item.totalCost ?? (item.quantity * item.unitCost)) | currency:'INR':'₹':'1.0-0' }} · Profit: {{ ((item.quantity * item.unitPrice) - (item.totalCost ?? (item.quantity * item.unitCost))) | currency:'INR':'₹':'1.0-0' }}
+                          </div>
+                        }
+                      </div>
                       <span class="view-item-qty">x{{ item.quantity }}</span>
                     </div>
                     <div class="view-item-price">{{ (item.quantity * item.unitPrice) | currency:'INR':'₹':'1.0-0' }}</div>
@@ -158,6 +165,21 @@ import { OrderPayment } from '../../../models/order-payment.model';
                     {{ amountBalance | currency:'INR':'₹':'1.0-0' }}
                   </span>
                 </div>
+                @if (costAmount !== null) {
+                  <div class="amount-col">
+                    <span class="amount-lbl">COST</span>
+                    <span class="amount-val">{{ costAmount | currency:'INR':'₹':'1.0-0' }}</span>
+                  </div>
+                  <div class="amount-col">
+                    <span class="amount-lbl">PROFIT</span>
+                    <span class="amount-val" [class.collected]="(profit ?? 0) >= 0" [class.balance-due]="(profit ?? 0) < 0">
+                      {{ (profit ?? 0) | currency:'INR':'₹':'1.0-0' }}
+                      @if (getProfitMarginPercent() !== null) {
+                        <span style="font-size: 0.72rem; font-weight: 600;">({{ getProfitMarginPercent() }}%)</span>
+                      }
+                    </span>
+                  </div>
+                }
               </div>
             </div>
 
@@ -1023,6 +1045,8 @@ export class OrderDetails implements OnInit {
   amountCollected = 0;
   amountBalance = 0;
   discount = 0;
+  costAmount: number | null = null;
+  profit: number | null = null;
   calculatedTotal = signal(0);
 
   // Payments
@@ -1056,6 +1080,8 @@ export class OrderDetails implements OnInit {
         this.amountCollected = order.amountCollected;
         this.discount = order.discount || 0;
         this.amountBalance = order.amountBalance ?? 0;
+        this.costAmount = order.costAmount ?? null;
+        this.profit = order.profit ?? null;
         this.salesPersonName.set(order.salesPersonName || '');
         this.isDirectSale.set(!!order.isDirectSale);
 
@@ -1091,6 +1117,13 @@ export class OrderDetails implements OnInit {
   calculateTotal() {
     const total = this.orderItems().reduce((sum, item) => sum + (item.quantity * item.unitPrice), 0);
     this.calculatedTotal.set(total);
+  }
+
+  getProfitMarginPercent(): number | null {
+    if (this.profit === null) return null;
+    const netRevenue = this.calculatedTotal() - (this.discount || 0);
+    if (netRevenue <= 0) return null;
+    return Math.round((this.profit / netRevenue) * 100);
   }
 
   goBack() {

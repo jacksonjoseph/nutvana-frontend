@@ -68,7 +68,7 @@ export class OrderService {
     return this.http.delete<void>(`${this.baseUrl}/${id}`);
   }
 
-  getFilteredSummary(paymentDue: boolean = false, isDirectSale?: boolean, salesPersonIds?: number[], productIds?: number[], startDate?: string, endDate?: string): Observable<{ totalCountSold: number, totalCollected: number, totalBalance: number }> {
+  getFilteredSummary(paymentDue: boolean = false, isDirectSale?: boolean, salesPersonIds?: number[], productIds?: number[], startDate?: string, endDate?: string): Observable<{ totalCountSold: number, totalCollected: number, totalBalance: number, totalProfit: number }> {
     const params: any = {};
     if (paymentDue) {
       params.paymentDue = true;
@@ -88,7 +88,7 @@ export class OrderService {
     if (endDate) {
       params.endDate = endDate;
     }
-    return this.http.get<{ totalCountSold: number, totalCollected: number, totalBalance: number }>(`${this.baseUrl}/filtered-summary`, { params });
+    return this.http.get<{ totalCountSold: number, totalCollected: number, totalBalance: number, totalProfit: number }>(`${this.baseUrl}/filtered-summary`, { params });
   }
 
   parseBill(file: File): Observable<BillParseResult> {
